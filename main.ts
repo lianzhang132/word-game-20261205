@@ -9,7 +9,7 @@
 // Outside the grader, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -43,9 +43,31 @@ const caps: DossierCaps = {
 
 try {
   writeFileSync(join(out, "dossier.json"), buildDossier(out, caps));
-  console.log(`dossier written to ${join(out, "dossier.json")}`);
+  // Report what was handed in, so a local run shows the entry at a glance.
+  const gameFiles = walkFiles(join(out, "game"));
+  const gameBytes = gameFiles.reduce((sum, f) => sum + statSync(f).size, 0);
+  const shots = readdirSync(join(out, "screenshots")).filter(
+    (n) => !n.startsWith("."),
+  );
+  console.log(
+    `dossier written to ${join(out, "dossier.json")} ` +
+      `(${gameFiles.length} game files, ${gameBytes} bytes; ${shots.length} screenshots)`,
+  );
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
   console.error(`main.ts: no dossier.json written: ${err.message}`);
   process.exitCode = 1;
+}
+
+// ---- helpers ------------------------------------------------------------
+
+// Every regular file under `dir`, recursively, as absolute paths.
+function walkFiles(dir: string): string[] {
+  const found: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) found.push(...walkFiles(path));
+    else if (entry.isFile()) found.push(path);
+  }
+  return found;
 }
